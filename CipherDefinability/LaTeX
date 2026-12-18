@@ -17,6 +17,7 @@
 \newtheorem{observation}[theorem]{Observation}
 \newtheorem{remark}[theorem]{Remark}
 
+\author{Joseph Van Name}
 \title{\textbf{Definability in block cipher round functions}}
 \date{Written 2022, edited 12/17/2026}
 
