@@ -1,0 +1,430 @@
+\documentclass[11pt, a4paper]{article}
+\usepackage[a4paper, margin=2.5cm]{geometry}
+\usepackage[english, bidi=basic, provide=*]{babel}
+\babelprovide[import, onchar=ids fonts]{english}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+% Theorem environments
+\theoremstyle{plain}
+\newtheorem{thm}{Theorem}[section]
+\newtheorem{cor}[thm]{Corollary}
+\newtheorem{lem}[thm]{Lemma}
+\newtheorem{prop}[thm]{Proposition}
+
+\theoremstyle{definition}
+\newtheorem{defn}[thm]{Definition}
+\newtheorem{obs}[thm]{Observation}
+\newtheorem{conj}[thm]{Conjecture}
+\newtheorem{exam}[thm]{Example}
+\newtheorem{que}[thm]{Question}
+
+\theoremstyle{remark}
+\newtheorem{rem}[thm]{Remark}
+
+% Helper for hexadecimal strings in math mode
+\newcommand{\hex}[1]{\mathrm{#1}}
+
+\title{Conjectural Computation of the Classical Laver Tables}
+\author{Joseph Van Name\\ \small\texttt{jvanname@protonmail.com}}
+\date{December 27, 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+This paper explains how we can calculate arbitrary products $x *_{n} y$ in the $n$-th classical Laver table $A_n$ at least up to $n \leq 3 \cdot 2^8$ and likely higher with more computation and optimization. The precomputation was obtained using optimization techniques where we repeatedly correct instances of non-distributivity. Although the techniques in this paper do not allow us to formally prove that the resulting tables are correct, no instance of non-self-distributivity has been observed.
+\end{abstract}
+
+\section{Introduction}
+
+The Laver tables were originally discovered by Richard Laver in his investigations into the algebras of rank-into-rank elementary embeddings in set theory~\cite{Laver1992, Laver1995}. While the Laver tables arose in set theory, they are also of interest for purely algebraic reasons; for instance, they play a central role in the classification of finite monogenic (single-generated) left-distributive algebras~\cite{Dehornoy1994, Drapal1997}.
+
+This paper assumes no background in set theory or Laver tables to read (except for Proposition~\ref{universalthresh}), but for further background we refer the reader to Dehornoy's monograph~\cite{Dehornoy2000} and his chapter on self-distributive algebras in the \emph{Handbook of Set Theory}~\cite{Dehornoy2010}. All of the computations of the Laver tables in this paper are conjectural and have not been formally proven. The code and data required to recompute these Laver tables are publicly available in the GitHub repository at \url{https://github.com/jvanname/Laver-tables}.
+
+\medskip
+\noindent\textbf{Notational Convention.} Throughout this paper, all natural numbers (except for dates, references, section numbers, etc.) are represented in \emph{hexadecimal} unless explicitly marked with a subscript $d$ to denote decimal (base $10_d$). For example, $3 \cdot 2^8 = \hex{300} = 768_d$, and $\hex{30} = 48_d$.
+
+\begin{defn}
+For each natural number $n \geq 0$, the \emph{$n$-th classical Laver table} is the unique algebra $A_n = (\{1, \dots, 2^n - 1, 2^n\}, *_n)$ such that:
+\begin{enumerate}[label=(\arabic*)]
+    \item $x *_n 1 \equiv x + 1 \pmod{2^n}$ for all $x \in A_n$, and
+    \item $x *_n (y *_n 1) = (x *_n y) *_n (x *_n 1)$ whenever $y < 2^n$.
+\end{enumerate}
+\end{defn}
+
+The algebras $A_n$ are also called \emph{monogenic Laver tables} or just \emph{Laver tables}, so we shall call these algebras Laver tables from now on.
+
+\begin{prop}[Laver~\cite{Laver1992}]
+The Laver table $A_n$ satisfies the left self-distributivity identity
+\[
+x *_n (y *_n z) = (x *_n y) *_n (x *_n z)
+\]
+for all $x, y, z \in A_n$.
+\end{prop}
+
+The algebra $A_n$ is also endowed with a unique associative operation $\circ_n$ which satisfies the following identities:
+\begin{align}
+(x \circ_n y) *_n z &= x *_n (y *_n z), \\
+x *_n (y \circ_n z) &= (x *_n y) \circ_n (x *_n z), \\
+x \circ_n y &= (x *_n y) \circ_n x, \\
+x &= x \circ_n 2^n = 2^n \circ_n x.
+\end{align}
+
+If $m\leq n$, then computing arbitrary entries in $A_n$ is more difficult than computing arbitrary elements in $A_m$ since the mapping $\iota_{m,n}:A_m\rightarrow A_n$ defined by $\iota_{m,n}(x)=x+2^n-2^m$ is an injective homomorphism, and also because the mapping $j_{n,m}:A_n\rightarrow A_m$ where $j_{n,m}(x)=x \bmod 2^m$ is a surjective homomorphism.
+
+\section{Dougherty's Algorithm and Thresholds}
+In~\cite{Dougherty1993, Dougherty1996} (see also~\cite{DoughertyJech1997}), Randall Dougherty developed an efficient algorithm for computing values in the Laver tables, which he used to compute the $\hex{30}$-th Laver table $A_{\hex{30}}$.
+
+If $m\leq n$, then define a function $\phi_{m,n}:A_m\rightarrow A_n$ by setting $\phi_{m,n}(x)=2^{n-m}x$. The following result characterizes when $\phi_{m,n}$ is a Laver table homomorphism in purely number-theoretic terms.
+
+\begin{prop}[Dr\'apal~{\cite[Theorem~3.6]{Drapal1994}}; see also Dougherty~\cite{Dougherty1996}]
+Suppose that $t>0$ and $s$ is the least power of $2$ greater than or equal to $t$. Then the mapping $\phi_{t,t+d}$ is a Laver table homomorphism if and only if $s$ divides $2d$.
+\end{prop}
+
+Suppose that $s$ is a power of $2$ and $s\leq n\leq 3s$. Then the mapping $\phi_{n-s,n}$ is a homomorphism, so Dougherty's algorithm (see the discussion following Lemma~5.5 in~\cite{Dougherty1996}) allows us to compute arbitrary products in $A_{n}$ using only the entries $x*_{n}y$ for $1\leq x < 2^s - 1$. Specifically, for any $x,y\in A_n$, the product $x*_n y$ is evaluated recursively as follows:
+\begin{enumerate}[label=(\arabic*)]
+    \item If $1 \leq x < 2^s - 1$, then $x *_n y$ is obtained directly from the precomputed row for $x$.
+    \item If $x = 2^s - 1$, then
+    \[
+    x *_n y=(2^s - 1) *_n y \equiv 2^s y \pmod{2^n}.
+    \]
+    \item If $x = 2^s p$ is a multiple of $2^s$ (with $1 \leq p \leq 2^{n-s}$), write $y = 2^s q + r$ uniquely with $0 \leq q < 2^{n-s}$ and $1 \leq r \leq 2^s$. Then
+    \[
+    x *_n y=(2^s p) *_n (2^s q + r) =2^s\bigl((p *_{n-s} (q + 1)) - 1\bigr) + r,
+    \]
+    which reduces the computation to a product in $A_{n-s}$.
+    \item Otherwise, write $x = 2^s p + q$ with $p \geq 1$ and $1 \leq q < 2^s$. Then $x = 2^s p \circ_n q$, so
+    \[
+    x *_n y = (2^s p \circ_n q) *_n y = (2^s p) *_n (q *_n y),
+    \]
+    which reduces to cases (1)--(3).
+\end{enumerate}
+Because $s\leq n \leq 3s$, each application of case~(3) decreases $n$ by $s$, so at most two recursive reductions are required before $n \leq s$ and the product can be read directly from the entries of the form $x*_{n}y$ for $1\leq x < 2^s - 1$.
+
+Randall Dougherty was able to compute up to $A_{3s}=A_{\hex{30}}$ when $s=\hex{10}=16_d$ back in the 1990s before reaching the limits of the available hardware and algorithms.
+
+\begin{defn}
+Suppose $1 \leq x \leq 2^n$. Let $o_n(x)$ be the least natural number such that $x *_n 2^{o_n(x)} = 2^n$. Then $x*_ny=x*_n(y+2^{o_n(x)})$ whenever $1\leq y\leq y+2^{o_n(x)}\leq 2^n$. There is a unique integer $\theta_{n+1}(x)$, called the \emph{threshold} of $x$ at $A_{n+1}$, satisfying $0 \leq \theta_{n+1}(x) \leq 2^{o_n(x)}$ and $\theta_{n+1}(2^n) = 0$, such that for every $y$ with $1 \leq y \leq 2^{o_n(x)}$:
+\[
+x *_{n+1} y =
+\begin{cases}
+x *_n y & \text{if } 1 \leq y \leq \theta_{n+1}(x), \\
+(x *_n y) + 2^n & \text{if } \theta_{n+1}(x) < y \leq 2^{o_n(x)}.
+\end{cases}
+\]
+In the case that $\theta_{n+1}(x)=2^{o_n(x)}$, we have
+\[
+x *_{n+1} y =
+\begin{cases}
+x *_n y & \text{if } 1 \leq y \leq 2^{o_n(x)}, \\
+(x *_n y) + 2^n & \text{if } 2^{o_n(x)}< y \leq 2^{o_n(x)+1}.
+\end{cases}
+\]
+\end{defn}
+
+The motivation behind thresholds is that one can compute $A_{n+1}$ directly from $A_n$ and the values $\theta_{n+1}(x)$.
+
+\begin{obs}
+In most cases, $\theta_{n+1}(a) = \theta_{n+2}(a)$ whenever $1 \leq a \leq 2^n$.
+\end{obs}
+
+As $n$ increases, if $n < m$ and $\theta_{k}(x) = \theta_{n+1}(x)$ for all $n + 1 \leq k \leq m$, then for $1 \leq y \leq 2^{o_n(x)}$:
+\[
+x *_m y =
+\begin{cases}
+x *_{n+1} y & \text{if } x *_{n+1} y \leq 2^n, \\
+(x *_{n+1} y) + 2^{n+1} + 2^{n+2} + \dots + 2^{m-1} = (x *_{n+1} y) + 2^m - 2^{n+1} & \text{if } x *_{n+1} y > 2^n.
+\end{cases}
+\]
+Therefore, if $n<m$, then computing $x*_my$ from $x*_ny$ is trivial unless the threshold of $x$ changes.
+
+\begin{obs}[Bitwise Threshold Pattern]\label{obs:bitwise-threshold}
+The threshold $\theta_{n+1}(x)$ is typically of the form $2^{i+1} - 2^j$, where if $i = \sum_{k=0}^{n} a_k 2^k$ and $j = \sum_{k=0}^{n} b_k 2^k$ with $a_k, b_k \in \{0, 1\}$, then $b_k \leq a_k$ for all $k$.
+\end{obs}
+
+Observation~\ref{obs:bitwise-threshold} is an empirical regularity that must eventually fail under the assumption of a rank-into-rank cardinal, but when this observation holds, it allows us to compute a threshold of a previously uncomputed row in $O(o_n(x)^2)$ Laver table operations (if the table has already been computed, then the threshold can be computed in $O(o_n(x))$ Laver table operations, but we need to compute thresholds in Laver tables that have not been computed already).
+
+\begin{prop}\label{universalthresh}
+Suppose that there exists a rank-into-rank cardinal. Then for all $a > 0$ and $b > 0$, there exist infinitely many $m$ such that $\theta_m(a) = b$.
+\end{prop}
+\begin{proof}(outline) Define terms $x_{[c]}$ recursively for all $c \geq 1$ by $x_{[1]} = x$ and $x_{[c+1]} = x_{[c]} * x$. We adopt the convention that omitted parentheses are associated to the left so that $u * v * w = (u * v) * w$. Given $a,b$, select $n$ much larger than $a,b$ and even large enough so that $a*_nb,a*_n(b+1)<2^n$ and so that $b\leq 2^{o_n(a)}$, and then choose a sequence of unary terms $t_1, \dots, t_s$ in the language of left self-distributive algebras with $t_1(x) = x_{[a]}*x_{[b]}$ and such that the identity
+\[
+t_1(x) * \dots * t_s(x) = x_{[a]} * x_{[b+1]}
+\]
+holds in all left self-distributive algebras and such that $A_n \models t_1(1) * \dots * t_v(1) = 2^n$ for some $1 \leq v \leq s$.
+
+Let $j$ be a rank-into-rank embedding, and select an index $r \in \{1, \dots, s\}$ maximizing the critical point of $t_1(j) * \dots * t_r(j)$. Then there exists $m \geq n$ such that
+\[
+A_m \models t_1(1) * \dots * t_r(1) = 2^{m-1},
+\]
+while no prefix $t_1(1) * \dots * t_i(1)$ ($1 \leq i \leq s$) equals $2^m$ in $A_m$. Consequently,
+\[
+A_m \models a*_m b= t_1(1) < t_1(1) * t_2(1) < \dots < t_1(1) * \dots * t_s(1) = a *_m(b+1),
+\]
+which implies that $a*_m b<2^{m-1}<a*_m(b+1)$, so $\theta_m(a) = b$.
+\end{proof}
+
+Our conjectural calculations of the Laver tables already produce a few counterexamples to Observation~\ref{obs:bitwise-threshold}. Furthermore, in Proposition~\ref{universalthresh}, the large cardinal result above produces counterexamples to weakened versions of Observation~\ref{obs:bitwise-threshold}. Nevertheless, Observation~\ref{obs:bitwise-threshold} allows us to compute $\theta_{n+1}(a)$ in many cases using far fewer operations.
+
+\begin{obs}\label{obs:bitwise-threshold2}
+All observed counterexamples to Observation~\ref{obs:bitwise-threshold} when computing up to $A_{\hex{300}}$ are of the form $\theta_n(x) = 2^{i+1} - 2^j - 1$, where $i = \sum_{k=0}^{n} a_k 2^k$ and $j = \sum_{k=0}^{n} b_k 2^k$ with $a_k, b_k \in \{0, 1\}$ satisfying $b_k \leq a_k$ for all $k$.
+\end{obs}
+
+\begin{exam}
+The following are observed thresholds of the form $2^{i+1} - 2^j - 1$:
+\begin{align*}
+\theta_{\hex{109}}(\hex{C}) &= \hex{2F} = 2^6 - 2^4 - 1, \\
+\theta_{\hex{141}}(\hex{FFF0}) = \theta_{\hex{141}}(\hex{E}) &= \hex{EFFFF} = 2^{\hex{14}} - 2^{\hex{10}} - 1, \\
+\theta_{\hex{241}}(\hex{FFF0}) = \theta_{\hex{241}}(\hex{E}) &= \hex{EFFFFFFFF} = 2^{\hex{24}} - 2^{\hex{20}} - 1.
+\end{align*}
+\end{exam}
+
+\section{The Exceptional Point Sets}
+
+For $n \geq 2$, define the set of threshold-changing elements
+\[
+T(n) = \{a \mid 1 \leq a \leq 2^{n-2},\ \theta_{n-1}(a) \neq \theta_n(a)\}.
+\]
+For $n \geq 0$, define
+\[
+R(n) = T(3 \cdot 2^n + 1) \cap \{1, \dots, 2^{2^{n+1}} - 2\}, \qquad
+S(n) = T(4 \cdot 2^n + 1) \cap \{1, \dots, 2^{2^{n+1}} - 2\}.
+\]
+
+\begin{conj}[Exceptional Point Conjecture]
+For all $n \geq 0$:
+\begin{enumerate}[label=(\arabic*)]
+    \item $T(m) \cap \{1, \dots, 2^{2^{n+1}}-2\} \subseteq R(n)$ for all $3 \cdot 2^n + 1 \leq m \leq 4 \cdot 2^n$.
+    \item $T(m) \cap \{1, \dots, 2^{2^{n+1}}-2\} \subseteq S(n)$ for all $4 \cdot 2^n + 1 \leq m \leq 6 \cdot 2^n$.
+\end{enumerate}
+\end{conj}
+From the Exceptional Point Conjecture, and Observation~\ref{obs:bitwise-threshold}, for $N=2^n$, computing $R(n)$ is the most difficult step in advancing from the computation of $A_{3N}$ to $A_{4N}$, and computing $S(n)$ is the bulk of the step in advancing from $A_{4N}$ to $A_{6N}$. Observe that $R(n),S(n)$ both intersect with $\{1, \dots, 2^{2^{n+1}} - 2\}$ as we only need to be able to compute the first $2^{2^{n+1}} - 2$ rows in order to calculate arbitrary products in Laver tables as large as $A_{6N}$.
+
+A direct computation shows that the Exceptional Point Conjecture holds for $n \leq 3$. The sets $R(n)$ and $S(n)$ for $n \leq 3$ are given explicitly as follows:
+\begin{align*}
+R(0) &= \{\hex{1}, \hex{2}\}, \qquad S(0) = \{\hex{1}, \hex{2}\}, \\
+R(1) &= \{\hex{2}, \hex{3}, \hex{C}\}, \qquad S(1) = \{\hex{1}, \hex{2}, \hex{C}, \hex{E}\}, \\
+R(2) &= \{\hex{E}, \hex{F}, \hex{20}, \hex{22}, \hex{2F}, \hex{F0}, \hex{F2}\}, \\
+S(2) &= \{\hex{1}, \hex{C}, \hex{D}, \hex{E}, \hex{F}, \hex{10}, \hex{12}, \hex{1F}, \hex{20}, \hex{22}, \hex{2F}, \hex{C0}, \\
+     &\phantom{=\ \{\,} \hex{C2}, \hex{CF}, \hex{E0}, \hex{E2}, \hex{E3}, \hex{EC}, \hex{EF}, \hex{F0}, \hex{F1}, \hex{F2}, \hex{FC}, \hex{FE}\}, \\
+R(3) &= \{\hex{E}, \hex{F0}, \hex{FE}, \hex{FF}, \hex{E00}, \hex{E20}, \hex{E2F}, \hex{EF0}, \hex{EF2}, \hex{EFF}, \hex{F0F}, \hex{FF00}, \hex{FF0E}\}, \\
+S(3) &= \{\hex{E}, \hex{F}, \hex{E0}, \hex{EF}, \hex{F0}, \hex{F1}, \hex{FE}, \hex{FF00}, \hex{FF01}, \hex{FF0E}, \hex{FFF0}, \hex{FFF1}, \hex{FFF2}, \hex{FFFC}, \hex{FFFE}\}.
+\end{align*}
+
+Observe that not only are the sets $R(n)$ and $S(n)$ for $n \leq 3$ of small cardinality, but their elements are orderly and even much more orderly than the sets $T(m)$. For example, the hexadecimal representations of elements in $R(n)$ and $S(n)$ for $n \leq 3$ contain many $\hex{0}, \hex{2}, \hex{E}, \hex{F}$ digits while completely omitting $\hex{4}, \hex{5}, \hex{6}, \hex{7}, \hex{8}, \hex{9}, \hex{A}, \hex{B}$. Furthermore, every element of $S(3)$ is either below $\hex{100}$ or above $\hex{FEFF}$. We exploit the orderly structure of $R(n),S(n)$ in order to compute missing or erroneous values in $R(n),S(n)$.
+
+Table~\ref{tab:cardinalities} lists the conjectural cardinalities of $R(n)$ and $S(n)$ for $0 \leq n \leq 7$ in both hexadecimal and decimal.
+
+\begin{table}[ht]
+\centering
+\caption{Cardinalities of $R(n)$ and $S(n)$ for $0 \leq n \leq 7$}
+\label{tab:cardinalities}
+\begin{tabular}{@{}ccc@{\hspace{2.5em}}cc@{}}
+\toprule
+$n$ & $|R(n)|$ (hex) & $|S(n)|$ (hex) & $|R(n)|$ (dec) & $|S(n)|$ (dec) \\
+\midrule
+$0$ & $\hex{2}$    & $\hex{2}$    & $2_d$     & $2_d$     \\
+$1$ & $\hex{3}$    & $\hex{4}$    & $3_d$     & $4_d$     \\
+$2$ & $\hex{7}$    & $\hex{18}$   & $7_d$     & $24_d$    \\
+$3$ & $\hex{D}$    & $\hex{F}$    & $13_d$    & $15_d$    \\
+$4$ & $\hex{30}$   & $\hex{186}$  & $48_d$    & $390_d$   \\
+$5$ & $\hex{CD}$   & $\hex{46}$   & $205_d$   & $70_d$    \\
+$6$ & $\hex{9D3}$  & $\hex{FAA7}$ & $2515_d$  & $64167_d$ \\
+$7$ & $\hex{97A5}$ & $\hex{910}$  & $38821_d$ & $2320_d$  \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Computing Laver Tables from $R(n)$ and $S(n)$}
+
+The most difficult aspect of computing the Laver tables up to $A_{\hex{300}}$ is computing the tables $A_m$ encoded by the functions
+\[
+R^\sharp_n = \{(x, \theta_m(x)) : x \in R(n)\} \quad \text{for } m = 3 \cdot 2^n + 1,
+\]
+and
+\[
+S^\sharp_n = \{(x, \theta_m(x)) : x \in S(n)\} \quad \text{for } m = 4 \cdot 2^n + 1.
+\]
+After computing $A_m$ for $m = 3 \cdot 2^n + 1$, one computes $A_p$ for $3 \cdot 2^n < p \leq 4 \cdot 2^n$ by determining $\{(x, \theta_p(x)) : x \in R(n)\}$ in order to evaluate $x *_p y$ for $1 \leq x \leq 2^{2^{n+1}}$ using reverse induction on $x\in R(n)$, simultaneously applying Dougherty's algorithm to extend the calculations to all entries. Computing tables from $S(n)$ is performed similarly.
+
+The primary difficulty in computing $R^\sharp_n$ and $S^\sharp_n$ is identifying the elements of $R(n)$ and $S(n)$ in the first place. Fortunately, elements in $R(n)$ and $S(n)$ tend to be algebraically and bitwise related to one another, so one can combine known or candidate elements of $R(n)$ (and analogously $S(n)$) to generate new candidates. Some of the heuristic operations used to generate candidates for $R(n)$ are:
+\begin{enumerate}[label=(\arabic*)]
+    \item If $x, y \in R(n)$ and $\square$ is a bitwise Boolean operation on length $2^{n+1}$ bit strings, then $x \square y$ is a likely candidate for membership in $R(n)$.
+    \item If $x, y \in R(n)$, then $x *_m y$ is a likely element of $R(n)$, where $m = 2^{n+1}$.
+    \item If $m < n$ and $x \in R(m)$, then $x$ is a likely member of $R(n)$.
+    \item If $R(n) = \{x_1, \dots, x_t\}$ with $x_1 < \dots < x_t$, $1 \leq i < t$, and $x \in R(n)$, then $x + (x_{i+1} - x_i)$ and $x - (x_{i+1} - x_i)$ are likely to be elements in $R(n)$.
+    \item Under the same hypotheses as in (4), $x \oplus x_{i+1} \oplus x_i$ is a likely candidate for belonging in $R(n)$, where $\oplus$ denotes bitwise exclusive OR (XOR).
+    \item Define the bitwise median operation $M(x, y, z) = (x \wedge y) \vee (x \wedge z) \vee (y \wedge z)$. If $x, y, z \in R(n)$, then $M(x, y, z)$ is a likely candidate for inclusion in $R(n)$.
+\end{enumerate}
+The same techniques for generating new elements in $R(n)$ can be used to generate elements in $S(n)$. There are many other ways of finding missing or misclassified elements in $R(n),S(n)$ and correcting instances of non-distributivity in the partially computed Laver table. A good rule of thumb is to try as many methods for finding missing or misclassified elements in $R(n),S(n)$ as one can (as long as the methods turn up new elements in these sets) at first. After one has a diverse collection of elements classified as being in $R(n)$, the heuristic methods for generating new elements from old ones are sufficient at finding all missing entries.
+
+Given a potential element $x$ of $R(n)$, one tests whether $x$ belongs to $R(n)$ by computing the threshold of $x$ using Observation~\ref{obs:bitwise-threshold} and Observation ~\ref{obs:bitwise-threshold2} for more difficult thresholds. Let $Q$ be the set of all possible thresholds described in either one of these observations. Set $m=3\cdot 2^n+1$. We determine which element of $Q$ is $\theta_m(x)$ for $x\in R(n)$ by checking each element in $Q$ from least to greatest. Suppose that $a\in Q$ and we have already concluded that $\theta_m(x)\neq b$ for $b\in Q,b<a$. Then we know that
+$x*_ma=x*_{m-1}a$, so \[x*_m(a+1)=(x*_ma)*_m(x+1)=(x*_{m-1}a)*_m(x+1).\] If \[x*_m(a+1)=(x*_{m-1}a)*_m(x+1)>2^{m-1},\] then we set $\theta_m(x)=a$, but we otherwise conclude that $\theta_m(x)>a$.
+
+It appears feasible to use small neural networks or large language models to recompute $A_{\hex{300}}$ from scratch without relying on a stored data file, though we have not yet performed such a calculation. In particular, a neural network should be able to combine previously discovered elements in $R(n)$ to produce new elements in $R(n)$. A recalculation of $A_{\hex{300}}$ using small neural networks would give stronger evidence of the correctness of the computation of $A_{\hex{300}}$.
+
+\section{Precomputation from a Compressed Data File}
+
+It is possible to recompute the full data file from a significantly smaller compressed representation.
+
+\begin{obs}\label{compressdata}
+Suppose $A$ is one of the sets $R(n)$ or $S(n)$, written in increasing order as $A = \{x_1, \dots, x_r\}$ with $x_1 < \dots < x_r$. Let
+\[
+B = \{x_{i+1} - x_i : 1 \leq i < r\} \qquad \text{and} \qquad C = \{x_{i+1} \oplus x_i : 1 \leq i < r\},
+\]
+where $\oplus$ denotes the bitwise exclusive OR operation. Then the cardinalities $|B|$ and $|C|$ are generally much smaller than $|A|$.
+For example, if $A=S(6)$, then $|B|=181_d$ and $|C|=162_d$.
+\end{obs}
+
+From Observation~\ref{compressdata}, one can recover the set $A$ from its largest element $x_r$ together with either $B$ or $C$ by working downward from $x_r$ to $x_1$. When computing $A$ from $B$, once we have determined that $x_i\in A$, we set $x_{i-1}=x_i-b$ where $b$ is the least element in $B$ where the threshold of $x_i-b$ changes. The recovery of $A$ from $C$ is performed using a similar technique.
+
+Thus, $B$ and $C$ serve as compressed representations of $A$ that can be used to reconstruct $R(n)$ and $S(n)$ and thereby compute the corresponding Laver tables.
+
+\section{Multigenic Laver Table Computation}
+
+Let $A$ be a set, and let $A^{\leq k}$ denote the set of all non-empty strings over $A$ of length at most $k$. If $a=a_1\dots a_k$ is a string, then let $a[l]=a_l$ (so strings are indexed beginning at $1$ instead of $0$).
+
+\begin{prop}[Van Name~\cite{VanName2018}]
+There is a unique binary operation $*_n$ on $A^{\leq 2^n}$ satisfying the left self-distributivity identity
+\[
+\mathbf{x} *_n (\mathbf{y} *_n \mathbf{z}) = (\mathbf{x} *_n \mathbf{y}) *_n (\mathbf{x} *_n \mathbf{z})
+\]
+for all $\mathbf{x}, \mathbf{y}, \mathbf{z} \in A^{\leq 2^n}$, together with the boundary conditions
+\[
+\mathbf{x} *_n a =
+\begin{cases}
+\mathbf{x} a & \text{if } |\mathbf{x}| < 2^n, \\
+a & \text{if } |\mathbf{x}| = 2^n,
+\end{cases}
+\]
+for all $a \in A$. Moreover, the length map $\phi_{n,A} : (A^{\leq 2^n}, *_n) \rightarrow A_n$ defined by $\phi_{n,A}(\mathbf{x}) = |\mathbf{x}|$ is a homomorphism.
+\end{prop}
+
+When $n$ is large (for example, $n = \hex{300}$), it is not feasible to store the string $\mathbf{x} *_n \mathbf{y}$ in memory, yet we can still compute individual positions of $\mathbf{x} *_n \mathbf{y}$. Specifically, suppose $1 \leq x \leq 2^n$, $1 \leq y \leq 2^n$, and $1 \leq \ell \leq x *_n y$. Then there is a unique integer
+\[
+m \in \{-x, \dots, -1\} \cup \{1, \dots, y\}
+\]
+such that for all strings $\mathbf{x}, \mathbf{y} \in A^{\leq 2^n}$ with $|\mathbf{x}| = x$ and $|\mathbf{y}| = y$,
+\[
+(\mathbf{x} *_n \mathbf{y})[\ell] =
+\begin{cases}
+\mathbf{x}[-m] & \text{if } m < 0, \\
+\mathbf{y}[m] & \text{if } m > 0.
+\end{cases}
+\]
+Using our computation of $A_n$ for $n \leq \hex{300}$ together with the results of~\cite{VanName2018}, we can compute $m$ quickly from $x$, $y$, and $\ell$ for arbitrary $x, y \in A_n$ and $1 \leq \ell \leq x *_n y$.
+
+\section{The Foobonacci Sequence and Amusement}
+
+From our calculations of Laver tables, we were able to compute a Laver table analogue of the Fibonacci sequence, which we call the \emph{Foobonacci sequence} (aka the Foooobonacci sequence) due to the appearance of the hexadecimal string $\hex{F00\dots 00B}$.
+
+\begin{defn}
+In the Laver table $A_n$, define the \emph{Foobonacci sequence} $(F_{n,i})_{i=1}^{\infty}$ by setting $F_{n,1} = F_{n,2} = 1$ and
+\[
+F_{n,i+2} = F_{n,i+1} *_n F_{n,i} \quad \text{for all } i \geq 1.
+\]
+\end{defn}
+
+Observe that $1 \circ_n 1 = F_{n,i+1} \circ_n F_{n,i}$ for all $i \geq 1$. For $n = \hex{104}$, the initial terms are:
+\begin{align*}
+F_{\hex{104},1} &= \hex{1}, \qquad F_{\hex{104},2} = \hex{1}, \qquad F_{\hex{104},3} = \hex{2}, \qquad F_{\hex{104},4} = \hex{3}, \\
+F_{\hex{104},5} &= \hex{F00\dots 008} = 2^{\hex{104}} - 2^{\hex{100}} + \hex{8}, \\
+F_{\hex{104},6} &= \hex{F00\dots 00B} = 2^{\hex{104}} - 2^{\hex{100}} + \hex{B}, \\
+F_{\hex{104},7} &= \hex{100\dots 00}  = 2^{\hex{104}}.
+\end{align*}
+
+Laver tables have practical applications since they might even be used to feed the hungry and make music as $\hex{FFFFFFFFFFFF000D} \in T(\hex{101})$ and $A_3$ is a table of notes for a melody.
+
+
+\section{Open Directions}
+
+\begin{que}
+Can the techniques outlined in this paper be extended to compute larger Laver tables, such as $A_{\hex{400}}$?
+\end{que}
+
+\begin{que}
+How can we formally prove that the computations described in this paper produce the correct Laver table $A_{\hex{300}}$? Due to the large size of the data files and the extensive computation required, a formal proof will likely require substantial automated or AI-assisted verification resources, as even stating the result in an uncompressed form takes a large amount of space.
+\end{que}
+
+\begin{que}
+Is there an alternative strategy that allows us to compute larger Laver tables ($A_{\hex{600}}$ and higher) than are accessible using the methods in this paper?
+\end{que}
+
+\begin{que}
+The data files used to compute $A_{\hex{300}}$ are quite extensive. Is there an effective way to compress these data files without having to recompute the entire Laver tables? Furthermore, is there a concise and natural way to state the conjecture that our calculation of $A_{\hex{300}}$ is correct? The sets $B, C$ in Observation~\ref{compressdata} are highly compressible which suggests that the sets of the form $R(n),S(n)$ are also highly compressible.
+\end{que}
+
+\begin{que}
+Do the techniques described in this paper generalize to the computation of other self-distributive algebras? There is some evidence that some generalizations of Laver tables (described in~\cite{VanName2018}) $(X,*)$ with many critical points compared to generators could be computed in the sense that one is able to evaluate $x*y$ for arbitrary $x,y\in X$ even though $|X|$ or even the size of the critical point set $|\operatorname{crit}[X]|$ is too large to store all the elements in $X$ in memory. It is an open direction to actually compute these algebraic structures. It might be the case that the techniques in this paper generalize to other algebraic structures, namely the technique of taking a general rule that explains most of the algebraic structures and repeatedly finding exceptions to that rule to correct errors.
+\end{que}
+
+\section*{Acknowledgement}
+The $\hex{300}$-th Laver table was computed before the introduction of GPT-3.5 to the public without the use of any neural networks or language models. This paper was written with the help of language models, but language models were only used for the formatting and writing of the paper and not for the novel results and observations attained in this paper.
+
+
+\begin{thebibliography}{99}
+
+\bibitem{Dehornoy1994}
+P.~Dehornoy,
+\emph{Braid groups and left distributive operations},
+Trans.\ Amer.\ Math.\ Soc.\ \textbf{345} (1994), no.~1, 115--150.
+
+\bibitem{Dehornoy2000}
+P.~Dehornoy,
+\emph{Braids and Self-Distributivity},
+Progress in Mathematics, vol.~192, Birkh\"auser, Basel, 2000.
+
+\bibitem{Dehornoy2010}
+P.~Dehornoy,
+\emph{Elementary embeddings and algebra},
+in \emph{Handbook of Set Theory} (M.~Foreman and A.~Kanamori, eds.),
+Springer, Dordrecht, 2010.
+
+\bibitem{Dougherty1993}
+R.~Dougherty,
+\emph{Critical points in an algebra of elementary embeddings},
+Ann.\ Pure Appl.\ Logic \textbf{65} (1993), no.~3, 211--241.
+
+\bibitem{Dougherty1996}
+R.~Dougherty,
+\emph{Critical points in an algebra of elementary embeddings, II},
+in \emph{Logic: From Foundations to Applications} (Staffordshire, 1993),
+Oxford Univ.\ Press, New York, 1996, pp.~103--136.
+
+\bibitem{DoughertyJech1997}
+R.~Dougherty and T.~Jech,
+\emph{Finite left-distributive algebras and embedding algebras},
+Adv.\ Math.\ \textbf{130} (1997), no.~2, 201--241.
+
+\bibitem{Drapal1994}
+A.~Dr\'apal,
+\emph{Homomorphisms of primitive left distributive groupoids},
+Comm.\ Algebra \textbf{22} (1994), no.~7, 2579--2592.
+
+\bibitem{Drapal1997}
+A.~Dr\'apal,
+\emph{Finite left distributive algebras with one generator},
+J.\ Pure Appl.\ Algebra \textbf{121} (1997), no.~3, 233--251.
+
+\bibitem{Laver1992}
+R.~Laver,
+\emph{The left distributive law and the freeness of an algebra of elementary embeddings},
+Adv.\ Math.\ \textbf{91} (1992), no.~2, 209--231.
+
+\bibitem{Laver1995}
+R.~Laver,
+\emph{On the algebra of elementary embeddings of a rank into itself},
+Adv.\ Math.\ \textbf{110} (1995), no.~2, 334--346.
+
+\bibitem{VanName2018}
+J.~Van Name,
+\emph{Generalizations of Laver tables},
+arXiv:1812.02761 [math.LO], 2018.
+
+\end{thebibliography}
+
+\end{document}
